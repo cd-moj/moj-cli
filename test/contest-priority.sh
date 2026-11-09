@@ -52,6 +52,12 @@ chk "rc 0, corpo {tz:\"America/Santiago\"}"           '[[ "$(cat "$T/rc")" == 0 
 run -c cp settings set tz=
 chk "tz= vazio manda \"\" (volta ao padrão)"          '[[ "$(cat "$T/rc")" == 0 && "$(jq -c . "$T/body.json")" == "{\"tz\":\"\"}" ]]'
 
+echo "== settings set verdict_rule=… (regra do veredicto, 09/11/2026) =="
+run -c cp settings set verdict_rule=first
+chk "rc 0, corpo {verdict_rule:\"first\"}"           '[[ "$(cat "$T/rc")" == 0 && "$(jq -c . "$T/body.json")" == "{\"verdict_rule\":\"first\"}" ]]'
+run -c cp settings set verdict_rule=pior
+chk "valor estranho morre antes da rede"              '[[ "$(cat "$T/rc")" != 0 && ! -s "$T/urls" ]]'
+
 echo "== settings set login_start= (vazio ou 0 APAGA a abertura própria; TCP 2026) =="
 run -c cp settings set login_start=
 chk "login_start= vazio manda 0"                     '[[ "$(cat "$T/rc")" == 0 && "$(jq -c . "$T/body.json")" == "{\"login_start\":0}" ]]'
