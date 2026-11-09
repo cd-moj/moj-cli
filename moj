@@ -82,7 +82,7 @@
 #   moj collection ls|create|show|add|remove|rename|delete|status   Gerencia coleções.
 #                                         Na pasta do problema: moj collection add "<coleção>".
 #   moj mv <id> <org>                     Move um rascunho para outra org. O id muda.
-#   moj rm <id>                           Remove o problema. Pede o id para confirmar.
+#   moj rm <id> [--yes]                   Remove o problema. Pede o id para confirmar (--yes pula: scripts).
 # Manutenção
 #   moj doctor | version | update         Diagnostica, compara o build, atualiza a CLI.
 #   moj contest …                         Delega ao moj-contest. Veja `moj contest help`.
@@ -1267,11 +1267,19 @@ cmd_push(){ need_login
   fi
   rm -f "$bf" "$bf2"; echo "publique com 'moj publish $id' quando estiver pronto."; }
 
-cmd_rm(){ need_login; [[ $# -ge 1 ]] || die "uso: moj rm <id>   (remove o problema da base e do treino)"
-  local id="$1" c=""
-  echo "⚠ Isto REMOVE o problema '$id' — o repositório e o índice do treino. Destrutivo."
-  read -rp "Para confirmar, repita o id ($id): " c </dev/tty || true
-  [[ "$c" == "$id" ]] || die "confirmação não bateu — nada foi removido."
+# moj rm <id> [--yes|-y] — o -y pula a pergunta (scripts e ferramentas como o rbx, que apagam pacotes intermediários;
+# pedido do Roberto, 09/11/2026). Vale em qualquer problema que a conta pode apagar: quem decide o acesso é o servidor.
+cmd_rm(){ need_login
+  local id="" c="" yes=0 a
+  for a in "$@"; do case "$a" in --yes|-y) yes=1;; -*) die "opção desconhecida: $a";; *) [[ -z "$id" ]] && id="$a";; esac; done
+  [[ -n "$id" ]] || die "uso: moj rm <id> [--yes]   (remove o problema da base e do treino)"
+  if (( yes )); then
+    echo "⚠ Removendo o problema '$id' (--yes: sem confirmação)."
+  else
+    echo "⚠ Isto REMOVE o problema '$id' — o repositório e o índice do treino. Destrutivo."
+    read -rp "Para confirmar, repita o id ($id): " c </dev/tty || true
+    [[ "$c" == "$id" ]] || die "confirmação não bateu — nada foi removido. (Em script, use --yes.)"
+  fi
   api POST "/problems/delete" "$(jq -n --arg id "$id" '{id:$id, confirm:$id}')" | jq -r '"removido: \(.id)"'; }
 cmd_download(){ need_login; id_arg '\.(tar\.gz|tgz|tar)$' "$@"; shift "$IDSHIFT"
   local id="$ID"
