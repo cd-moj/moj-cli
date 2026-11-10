@@ -58,7 +58,7 @@
 #   moj public [<id>] on|off [--yes]      Publica ou despublica. Problema ainda não PRONTO: mostra as
 #                                         pendências e pede confirmação (--yes mostra e segue).
 #   moj publish [<id>]                    Publica. O servidor valida e calibra.
-#   moj calibrate [<id>] [--hosts h1,h2|--all-judges|--per-cpu] | --judges | --all-stale
+#   moj calibrate [<id>] [--hosts h1,h2|--all-judges|--per-cpu] [--reuse] | --judges | --all-stale
 #                                         Calibra nos juízes escolhidos. --judges lista o parque.
 #                                         --all-stale recalibra o lote do painel.
 #   moj calib [<id>]                      Mostra a calibração por extenso: cada solução com o que a
@@ -526,9 +526,11 @@ cmd_calibrate(){ need_login
     return
   fi
   id_arg '' "$@"; shift "$IDSHIFT"
-  local id="$ID" mode="" want="" a
+  local id="$ID" mode="" want="" a reuse=false
   while [[ $# -gt 0 ]]; do a="$1"; shift
     case "$a" in
+      # calibração INCREMENTAL (opt-in): o juiz reaproveita o resultado das soluções que não mudaram e só roda o resto
+      --reuse|--reaproveitar) reuse=true;;
       --hosts) want="${1:?faltou a lista de --hosts}"; mode=hosts; shift;;
       --all-judges|--all) mode=all;;
       --per-cpu|--percpu) mode=percpu;;
@@ -558,8 +560,8 @@ cmd_calibrate(){ need_login
     [[ "$(jq 'length' <<<"$hosts")" -gt 0 ]] || die "nenhum juiz online — veja 'moj calibrate --judges'"
   fi
   api POST "/problems/request-calibration" \
-    "$(jq -cn --arg id "$id" --argjson h "$hosts" '{id:$id} + (if ($h|length) > 0 then {hosts:$h} else {} end)')" \
-    | out '"calibração de \(.id): " + (if .hosts then
+    "$(jq -cn --arg id "$id" --argjson h "$hosts" --argjson r "$reuse" '{id:$id} + (if ($h|length) > 0 then {hosts:$h} else {} end) + (if $r then {reuse:true} else {} end)')" \
+    | out '"calibração de \(.id)\(if .reuse then " (reaproveitando o que não mudou)" else "" end): " + (if .hosts then
              (.hosts | map("\(.host)\(if .status == "already_queued" then " (JÁ na fila)" else "" end)") | join(", "))
            elif .status == "already_queued" then "JÁ na fila (reqid \(.reqid // "?")) — nada novo enfileirado"
            else "enfileirada (reqid \(.reqid // "?")) — 1 juiz livre pega" end)'; }
@@ -770,7 +772,7 @@ cmd_calib(){ need_login; id_arg '' "$@"
     (if .stale then "  (as soluções deste juiz são de uma versão anterior do pacote — rode: moj calibrate \($r.id // ""))"
      elif ((.sols // [])|length) > 0 then
       (.sols[] | (.method // "moj") as $rm | (.expect // {}) as $e |
-        "  [\(.expect | xpill)] \(.category)/\(.file) [\(.lang)]: \(.verdict)"
+        "  [\(.expect | xpill)] \(.category)/\(.file) [\(.lang)]: \(.verdict)\(if (.reused_at // 0) > 0 then "  ♻ reaproveitado (medido em \(.reused_at | strftime("%Y-%m-%d %H:%M UTC")))" else "" end)"
           + (if .expect_alt != null then "   · \($o | mname): \(.expect_alt | xpill)" else "" end),
         (if (.category | xwant($e)) != "" then "      \(.category | xwant($e)); obtido: \(.expect | xgot)" else empty end),
         (if .expect_alt != null and ((.expect_alt.state // "") | IN("ok", "skip") | not) and ((.expect_alt.why // "") != ($e.why // ""))
