@@ -17,16 +17,17 @@ if (( n <= FAKE_429 )); then
   else b='<html><head><title>429 Too Many Requests</title></head><body>nginx</body></html>'; fi
   [[ -n "$out" ]] && printf '%s' "$b" > "$out"; echo -n 429; exit 0
 fi
-[[ -n "$out" ]] && printf '{"success":true,"login":"alice","contest":"treino"}' > "$out"
+[[ -n "$out" ]] && printf '{"success":true,"login":"alice","contest":"treino","problems":[{"id":"col#pa","public":true,"title":"PA"}]}' > "$out"
 echo -n 200
 EOC
 chmod +x "$T/bin/curl"
 run(){ rm -f "$T/cnt"; FAKE_CNT="$T/cnt" FAKE_429="$1" FAKE_JSON="${2:-}" MOJ_RETRY_429="${3:-4}" PATH="$T/bin:$PATH" \
-  MOJ_CONFIG_DIR="$T/cfg" MOJ_UA_FILE=/nonexistent bash "$BIN" whoami >"$T/out" 2>"$T/err"; echo $?; }
+  MOJ_NO_CACHE=1 MOJ_CONFIG_DIR="$T/cfg" MOJ_UA_FILE=/nonexistent bash "$BIN" ${CMD:-ls} >"$T/out" 2>"$T/err"; echo $?; }
 for BIN in "$CLI/moj" "$CLI/dist/moj"; do
   [[ -x "$BIN" ]] || continue
   echo "== $BIN =="
-  chk "2 × 429 do nginx e depois 200: o comando passa"   '[[ "$(run 2)" == 0 ]] && grep -q "login: alice" "$T/out" && (( $(cat "$T/cnt") >= 3 ))'
+  chk "autoria (moj ls): 2 × 429 do nginx e depois 200, o comando passa" '[[ "$(run 2)" == 0 ]] && grep -q "col#pa" "$T/out" && [[ "$(cat "$T/cnt")" == 3 ]]'
+  chk "fora da autoria (whoami → /auth/status): o 429 do nginx NÃO repete" '[[ "$(CMD=whoami run 2)" != 0 ]] && [[ "$(cat "$T/cnt")" == 1 ]]'
   chk "429 do nginx além do teto: falha com 429"         '[[ "$(run 9 "" 1)" != 0 ]] && [[ "$(cat "$T/cnt")" == 2 ]] && grep -q 429 "$T/err"'
   chk "429 da API (JSON): NÃO repete, mostra a mensagem" '[[ "$(run 1 json)" != 0 ]] && [[ "$(cat "$T/cnt")" == 1 ]] && grep -q ocupado "$T/err"'
 done
