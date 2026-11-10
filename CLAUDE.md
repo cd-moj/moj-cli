@@ -97,7 +97,10 @@ Workspace multi-repo: ver `../CLAUDE.md`.
   (gerência fina dos juízes: slots/particionamento, config por juiz, relatório de correções —
   sessão `.admin` do treino) compartilham o núcleo SOURCED `lib/core.sh` (config/env,
   `api()`/cache/`http_code`/`api_post_file`, e o **token POR CONTEST** em
-  `~/.config/moj/token-<contest>`, com fallback legado `token` p/ o treino). `moj <camada> …`
+  `~/.config/moj/token-<contest>`, com fallback legado `token` p/ o treino). **429 do NGINX** (o balde da autoria no `/problems/*`,
+  10/11/2026; corpo não-JSON) é repetido por `api`/`api_post_file`/`api_get_to_file` em 1, 2, 4, 8 s
+  (`_api_retry_429`; `MOJ_RETRY_429=n` muda o nº de tentativas) — o pedido nem chegou à API. O 429 da API (JSON:
+  `submit_busy`, `busy`) NÃO repete. Teste: `test/retry-429.sh`. `moj <camada> …`
   delega ao executável `moj-<camada>` (ao lado do script ou no PATH) — padrão p/ camadas
   futuras. `bash -euo pipefail` em todos; `bash -n` antes de commitar.
 - **Distribuição continua de 1 arquivo**: `bash mkdist.sh` embute a lib nos artefatos
