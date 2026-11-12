@@ -86,6 +86,10 @@ Workspace multi-repo: ver `../CLAUDE.md`.
   linha) com `conf_set`, no FIM do conf (a linha entra no tl-checksum: ligar recalibra). Pré-voo `tlunified_conf_gate` (a
   regra do `conf_tlunified_sane`). `moj check`/`calib` dizem "TL único" pelo `tl_unified` da resposta; o `unified` que vem
   dentro do `tl_mods` não vira linha de TLMOD (o `tlmods` só lê `.sum`/`.mult`). Teste: `test/tl-unified-conf.sh`.
+- **`moj-contest users absent` (12/11/2026)**: desclassificar QUEM NÃO LOGOU em lote (`/contest/admin/absent-disqualify`;
+  a regra é do servidor, cdmoj `lib/absent-dq.sh`). Sem flag = a prévia; `--apply` pede "sim" (`_uc_ask`, o mesmo do
+  `users convert`) e manda o `plan_id` da prévia (409 `plan_changed` = nada gravado); `--undo LOTE` devolve o lote. Datas
+  por `strflocaltime` no jq (portável). Teste: `test/users-absent.sh` (curl falso).
 - **Problema sem exemplo (`SAMPLE=no` no `conf`, 2026-09-23)**: o pré-voo (`gate`) exige `sample*` OU
   `SAMPLE=no` (`sample_off`, a mesma regra do mojtools `stmt_no_samples` e do editor web `sampleOff`);
   `moj preview` manda `examples:[]` com a flag (o servido não tem exemplos); `moj edit` → 8 → 6 liga e

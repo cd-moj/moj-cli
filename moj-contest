@@ -65,11 +65,15 @@
 #                       | rm <login> | disable <login> [--undo] | logout <login>
 #                       | set-password-all <senha> [--include-disabled]
 #                       | convert [--apply] [--logout-all] [--csv ARQ]
+#                       | absent [--apply] [--undo LOTE]
 #       Contest COMPARTILHADO (usuários do Treino Livre): `ls` marca quem entra pela conta do treino
 #       (🔗treino); `disable --undo` reabilita um compartilhado desabilitado. `convert` = desfazer o
 #       compartilhamento: sem --apply mostra a PRÉVIA (nada é gravado); com --apply converte em contas
 #       PRÓPRIAS — senhas NOVAS, histórico e placar ficam, cada time vira UMA conta. Pede "sim" antes da
 #       prova e o id do contest depois do início. Sem volta. --csv grava as credenciais (só você lê).
+#       `absent` desclassifica quem não logou. Sai o time sem login na prova e sem submissão. Fica o time
+#       de uma classificação publicada. Sem --apply mostra a PRÉVIA (nada é gravado). Com --apply pede
+#       "sim" e desclassifica. O resultado é um lote. --undo LOTE devolve o lote ao placar.
 #   moj-contest -c <cid> regions show | get [arq] | set <arq.json> [--dry-run] [--mode simple|rules|tree] [--rename VELHO=NOVO]
 #                       | who <login> | assign <login> <sede> | assign --csv <arq> [--dry-run]
 #                       | unassign <login> | map [--csv]
@@ -514,7 +518,8 @@ cmd_users(){ need_contest; need_login; local sub="${1:-ls}"; shift || true
       [[ "$c" == sim ]] || die "abortado."
       api POST "/contest/admin/users-set-password$(qc)" "$(jq -cn --arg p "$pw" --argjson i "$inc" '{password:$p,include_disabled:$i}')" | out '"atualizados: \(.count)"';;
     convert) users_convert "$@";;
-    *) die "users: sub desconhecido '$sub' (ls|add|reset|rm|disable|logout|set-password-all|convert)";;
+    absent) users_absent "$@";;
+    *) die "users: sub desconhecido '$sub' (ls|add|reset|rm|disable|logout|set-password-all|convert|absent)";;
   esac; }
 # users convert — contas compartilhadas (USERS_FROM) → contas PRÓPRIAS (POST /contest/admin/users-convert)
 _uc_print_preview(){ jq -r '
@@ -583,6 +588,59 @@ users_convert(){ local apply=0 logout=false csv="" a
     jq -r '.credentials[] | select(.password) | "\(.login)\t\(.password)\t\(.fullname // "")"' <<<"$resp" | { column -t -s$'\t' 2>/dev/null || cat; }
   fi
   jq -r '[.credentials[] | select(.kind == "member_disabled") | .login] | select(length > 0) | "membros desabilitados (entram pelo time): " + join(" ")' <<<"$resp"
+}
+# users absent — desclassificar QUEM NÃO LOGOU, em lote (GET/POST /contest/admin/absent-disqualify; a regra é do
+# servidor: cdmoj server/api/v1/lib/absent-dq.sh). Sem --apply: a prévia. --apply: "sim" + o plan_id da prévia
+# (a lista mudou = 409 plan_changed, nada gravado). --undo LOTE: devolve o lote.
+_ua_print(){ jq -r '
+  def t: if . == null then "nunca" else strflocaltime("%d/%m %H:%M") end;
+  .preview as $p | $p.counts as $c
+  | "janela de login: \($p.window.from | t) → \($p.window.to | t)"
+      + (if $p.live then "  (prova RODANDO: a janela vai até agora; quem logar depois já estará desclassificado)" else "" end),
+    "  \($c.teams) time(s) · \($c.logged) logaram · \($c.with_subs) com submissão · \($c.already_dq) já desclassificado(s)",
+    (if ($p.kept_classified | length) > 0
+     then "  ficam por estarem classificados: " + ([$p.kept_classified[] | .login + (if (.via // "") != "" then " (" + .via + ")" else "" end)] | join(", "))
+     else empty end),
+    "\($c.candidates) time(s) a desclassificar" + (if $c.candidates > 0 then ":" else "." end),
+    ($p.candidates[] | "  \(.login)\t\(.name)\t\(.region)\túltimo login: \(.last_login | t)"),
+    (if (.batches | length) > 0 then "lotes:", (.batches[] | "  \(.id)  \(.at | t)  \(.by)  \(.count) time(s)"
+       + (if .undone_at then "  desfeito em \(.undone_at | t) por \(.undone_by)" else "" end)) else empty end)'; }
+users_absent(){ local apply=0 undo="" a
+  while [[ $# -gt 0 ]]; do a="$1"; shift
+    case "$a" in
+      --apply) apply=1;;
+      --undo) undo="${1:-}"; shift || true; [[ -n "$undo" ]] || die "--undo espera o id do lote (rode 'users absent' para ver os lotes)";;
+      *) die "opção: $a";;
+    esac
+  done
+  if [[ -n "$undo" ]]; then
+    api POST "/contest/admin/absent-disqualify$(qc)" "$(jq -cn --arg b "$undo" '{action:"undo", batch:$b}')" \
+      | out '"lote \(.batch) desfeito: \(.restored) time(s) voltaram ao placar"'
+    return 0
+  fi
+  local rsp; rsp="$(api GET "/contest/admin/absent-disqualify$(qc)")" || exit 1
+  [[ "$RAW" == 1 && "$apply" == 0 ]] && { printf '%s\n' "$rsp"; return 0; }
+  printf '%s\n' "$rsp" | _ua_print
+  [[ "$apply" == 1 ]] || { echo; echo "(prévia — nada foi gravado. Para desclassificar: users absent --apply)"; return 0; }
+  local n pid c; n="$(printf '%s\n' "$rsp" | jq -r '.preview.counts.candidates')"; pid="$(printf '%s\n' "$rsp" | jq -r '.preview.plan_id')"
+  [[ "$n" =~ ^[0-9]+$ ]] && (( n > 0 )) || { echo "ninguém a desclassificar."; return 0; }
+  echo
+  c="$(_uc_ask "desclassificar $n time(s) de '$CONTEST'? O lote pode ser desfeito com --undo. (digite sim) ")"
+  [[ "$c" == sim ]] || die "abortado."
+  local tmp rf resp rc=0; tmp="$(mktemp)"; rf="$(mktemp)"
+  jq -cn --arg p "$pid" '{action:"apply", plan_id:$p}' > "$tmp"
+  # fora de $(…): o API_LAST_BODY do 409 tem de chegar a este shell (ver o users convert)
+  API_SOFT=1 api_post_file "/contest/admin/absent-disqualify$(qc)" "$tmp" > "$rf" 2>/dev/null || rc=$?
+  resp="$(cat "$rf")"; rm -f "$tmp" "$rf"
+  if (( rc != 0 )); then
+    [[ "$(jq -r '.error.code // empty' <<<"${API_LAST_BODY:-}" 2>/dev/null)" == plan_changed ]] \
+      && die "a lista MUDOU desde a prévia (um time logou ou submeteu). Nada foi gravado. Rode de novo para ver a lista nova."
+    API_SOFT=0 _api_fail "${API_LAST_CODE:-}" "${API_LAST_BODY:-}"; return 1
+  fi
+  [[ "$RAW" == 1 ]] && { printf '%s\n' "$resp"; return 0; }
+  jq -r '"desclassificados: \(.count) time(s) no lote \(.batch). Para desfazer: users absent --undo \(.batch)"' <<<"$resp"
+  echo "Se o relatório já foi publicado, publique-o de novo."
+  return 0
 }
 # regions — sedes (GET/POST /contest/admin/regions)
 _rg_show(){ jq -r '
