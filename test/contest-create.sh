@@ -13,8 +13,8 @@ cat > "$T/bin/curl" <<'CURL'
 #!/bin/bash
 out=""; url=""; want_code=0; data=""
 while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift 2;; -w) want_code=1; shift 2;; -D) shift 2;; --data-binary) data="$2"; shift 2;; -H|-A|-X|--max-time) shift 2;; http*) url="$1"; shift;; *) shift;; esac; done
-[[ "$data" == @* ]] && cp "${data#@}" "${BODY_OUT:-/dev/null}"
-body='{"success":true,"contest_id":"lab1","admin_login":"lab1.admin"}'
+if [[ "$data" == @- ]]; then cat > "${BODY_OUT:-/dev/null}"; elif [[ "$data" == @* ]]; then cp "${data#@}" "${BODY_OUT:-/dev/null}"; fi
+body="${FAKE_RESP:-{\"success\":true,\"contest_id\":\"lab1\",\"admin_login\":\"lab1.admin\"\}}"
 if [[ -n "$out" ]]; then printf '%s' "$body" > "$out"; else printf '%s' "$body"; fi
 (( want_code )) && printf '200'
 exit 0
@@ -44,5 +44,19 @@ chk "OBI -> obi"                             '[[ "$(jq -r .mode "$T/body.json")"
 echo "== help cita --mode =="
 run help
 chk "help: --mode icpc|obi|treino|heuristic" 'grep -q "\-\-mode icpc|obi|treino|heuristic" "$T/out"'
+
+echo "== levar as contas (users_copy_from; 28/11/2026) =="
+run create --empty --id lab2 --end 1790000000 --users-copy-from turma1
+chk "create --users-copy-from vai no spec"   '[[ "$(jq -r .users_copy_from "$T/body.json")" == turma1 ]]'
+run duplicate turma1 --id lab3 --copy-users
+chk "duplicate --copy-users = o próprio contest" '[[ "$(jq -c "[.from, .users_copy_from, .id]" "$T/body.json")" == "[\"turma1\",\"turma1\",\"lab3\"]" ]]'
+run duplicate turma1 --id lab3
+chk "duplicate sem a flag: não leva"         '[[ "$(jq -r "has(\"users_copy_from\")" "$T/body.json")" == false ]]'
+export FAKE_RESP='{"success":true,"contest_id":"lab3","admin_login":"prof.admin","admin_password":null,"admin_copied":true,"users_copy":{"from":"turma1","copied":29,"roles":1,"kept_passwords":true,"skipped":[{"login":"dis1","reason":"disabled"}]}}'
+run duplicate turma1 --id lab3 --copy-users
+chk "saída: quantas, de onde, o admin e quem ficou de fora (sem senha)" 'grep -q "contas levadas de turma1: 29 (1 de papel), com as mesmas senhas; o admin também" "$T/out" && grep -q "de fora: dis1 (disabled)" "$T/out" && grep -q "admin: prof.admin (a mesma senha de lá)" "$T/out"'
+unset FAKE_RESP
+run help
+chk "help cita --copy-users e --users-copy-from" 'grep -q -- "--copy-users" "$T/out" && grep -q -- "--users-copy-from" "$T/out"'
 
 echo; echo "RESULT: $pass passed, $fail failed"; [[ $fail -eq 0 ]]

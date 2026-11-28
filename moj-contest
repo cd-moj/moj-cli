@@ -10,7 +10,7 @@
 #   moj-contest login <cid> [-u login]   Entra no contest.
 #   moj-contest logout [<cid>] | whoami  Sai. Mostra quem você é.
 #   moj-contest create [spec.json|-] [--template <nome>] [--id X] [--name N] [--start E] [--end E]
-#                      [--mode icpc|obi|treino|heuristic] [--empty] [--modules a,b,c]
+#                      [--mode icpc|obi|treino|heuristic] [--empty] [--modules a,b,c] [--users-copy-from <cid>]
 #       Cria o contest. Exige ao menos um problema. --empty cria a sala vazia; os problemas entram
 #       depois com `-c <cid> problems add`. O contest entra no ar na hora. --modules liga módulos.
 #       --mode escolhe o placar: icpc (padrão), obi (pontuação por teste), treino (lista de
@@ -21,7 +21,10 @@
 #   moj-contest list                     Lista os contests criados por você.
 #   moj-contest show <cid>               Mostra o resumo de um contest, com os módulos ligados.
 #   moj-contest export <cid> [arquivo] [--full]   Grava o spec em um arquivo. Sem credenciais.
-#   moj-contest duplicate <cid> [--id X] [--name N] [--start E] [--end E] [--users-from treino]   Copia um contest.
+#   moj-contest duplicate <cid> [--id X] [--name N] [--start E] [--end E] [--users-from treino | --copy-users]
+#       Copia um contest (problemas, opções, visual; nunca as submissões). --copy-users leva as contas dele (times e
+#       de papel, com as MESMAS senhas; só o dono ou um superadmin). Em create, --users-copy-from <cid> faz o mesmo
+#       a partir de qualquer contest seu. Ficam de fora as desabilitadas, desclassificadas e sem senha.
 #   moj-contest template list | show <nome> | save <nome> (--from-contest <cid> [--with-problems]
 #                      | --from-file f.json) | rm <nome> | rename <nome> <novo>   Gerencia templates.
 # Administração (exigem -c <cid> ou MOJ_CONTEST, e a sessão .admin do contest):
@@ -178,6 +181,8 @@ cmd_whoami(){ need_contest; need_login
 # ---- criação / reuso (sessão do treino) ---------------------------------------------------
 # módulo que o servidor DESLIGOU na criação por faltar o pré-requisito (`modules_skipped`; hoje só o virtual, cujo
 # portão precisa do contest no disco) — sufixo do filtro de saída do create/duplicate
+# contas levadas de outro contest (users_copy_from): quantas e quem ficou de fora — nunca as senhas (são as de lá)
+JQ_COPIED=' + (if .users_copy then "\n  contas levadas de \(.users_copy.from): \(.users_copy.copied) (\(.users_copy.roles) de papel), com as mesmas senhas\(if .admin_copied then "; o admin também" else "" end)" + ((.users_copy.skipped // []) | if length > 0 then "\n  de fora: " + (map("\(.login) (\(.reason))") | join(", ")) else "" end) else "" end)'
 JQ_SKIPPED=' + ((.modules_skipped // []) | map("\n  ⚠ módulo \(.id) ficou DESLIGADO: \(.message // .code) — ligue depois com: moj-contest -c <id> modules on \(.id)") | join(""))'
 # _tpl_merge <spec-do-template> <spec> <início> — absolutiza o template (duration/login_lead/freeze_before_end) e mescla
 # o spec por cima. Os dois JSON entram pelo STDIN (printf é builtin): por `--argjson` um template com módulos grandes
@@ -191,7 +196,7 @@ _tpl_merge(){
        | del(.duration, .login_lead, .freeze_before_end)) + $s'
 }
 cmd_create(){ need_login_t
-  local specf="" tpl="" id="" name="" start="" end="" empty=0 mods="" mode="" a
+  local specf="" tpl="" id="" name="" start="" end="" empty=0 mods="" mode="" ucopy="" a
   while [[ $# -gt 0 ]]; do a="$1"; shift
     case "$a" in
       --template) tpl="$1"; shift;;
@@ -202,6 +207,7 @@ cmd_create(){ need_login_t
       --start) start="$1"; shift;;
       --end) end="$1"; shift;;
       --empty|--allow-empty) empty=1;;
+      --users-copy-from) ucopy="${1:-}"; shift;;
       --*) die "opção desconhecida: $a";;
       *) specf="$a";;
     esac
@@ -230,6 +236,7 @@ cmd_create(){ need_login_t
   [[ -n "$end" ]] && spec="$(jq -c --argjson v "$end" '.end=$v' <<<"$spec")"
   # --empty é aplicado DEPOIS do spec/template: a leitura do arquivo (acima) reescreve $spec inteiro
   [[ "$empty" == 1 ]] && spec="$(jq -c '.allow_empty=true' <<<"$spec")"
+  [[ -n "$ucopy" ]] && spec="$(jq -c --arg v "$ucopy" '.users_copy_from=$v' <<<"$spec")"
   # --modules a,b: liga os ids por cima do spec/template (uma seção já presente só ganha on:true)
   if [[ -n "$mods" ]]; then
     [[ "$mods" =~ ^[a-z]+(,[a-z]+)*$ ]] || die "--modules espera ids separados por vírgula (ex.: maquinas,baloes)"
@@ -238,7 +245,7 @@ cmd_create(){ need_login_t
   fi
   [[ "$(jq -r '.end // empty' <<<"$spec")" ]] || die "faltou o fim: --end <epoch> (ou spec/template com end/duration)"
   local tmp; tmp="$(mktemp)"; printf '%s' "$spec" > "$tmp"
-  CONTEST=treino api_post_file "/treino/contest-create/create" "$tmp" | out '"criado: \(.contest_id)  admin: \(.admin_login)\(if .admin_password then "  senha: \(.admin_password)" else " (conta reutilizada)" end)\n  url: \(.url)"'"$JQ_SKIPPED"
+  CONTEST=treino api_post_file "/treino/contest-create/create" "$tmp" | out '"criado: \(.contest_id)  admin: \(.admin_login)\(if .admin_password then "  senha: \(.admin_password)" elif .admin_copied then " (a mesma senha de lá)" else " (conta reutilizada)" end)\n  url: \(.url)"'"$JQ_COPIED$JQ_SKIPPED"
   rm -f "$tmp"
   [[ -z "$(jq -r '.users_from // empty' <<<"$spec")" ]] || _shared_warn; }
 # usuários COMPARTILHADOS do treino: as consequências que ninguém adivinha (o assistente da web pede "Entendi") — create e duplicate
@@ -257,7 +264,7 @@ cmd_export(){ need_login_t; [[ $# -ge 1 ]] || die "uso: moj-contest export <cid>
   [[ -n "$outf" ]] || outf="$cid-spec.json"
   CONTEST=treino api_get_to_file "/treino/contest-create/export?id=$(enc "$cid")$full" "$outf"
   echo "exportado: $outf ($(wc -c < "$outf") bytes)"; }
-cmd_duplicate(){ need_login_t; [[ $# -ge 1 ]] || die "uso: moj-contest duplicate <cid> [--id X] [--name N] [--start E] [--end E] [--users-from treino]"
+cmd_duplicate(){ need_login_t; [[ $# -ge 1 ]] || die "uso: moj-contest duplicate <cid> [--id X] [--name N] [--start E] [--end E] [--users-from treino | --copy-users]"
   local from="$1" body='{}' a; shift
   body="$(jq -cn --arg f "$from" '{from:$f}')"
   while [[ $# -gt 0 ]]; do a="$1"; shift
@@ -268,10 +275,12 @@ cmd_duplicate(){ need_login_t; [[ $# -ge 1 ]] || die "uso: moj-contest duplicate
       --end) body="$(jq -c --argjson v "$1" '.end=$v' <<<"$body")"; shift;;
       # a cópia NUNCA herda o compartilhamento (o servidor só o aplica se vier aqui); contest com inscrição exige
       --users-from) body="$(jq -c --arg v "$1" '.users_from=$v' <<<"$body")"; shift;;
+      # leva as contas do contest copiado (times e de papel, mesmas senhas; o servidor só aceita do dono/superadmin)
+      --copy-users) body="$(jq -c --arg v "$from" '.users_copy_from=$v' <<<"$body")";;
       *) die "opção desconhecida: $a";;
     esac
   done
-  api_t POST "/treino/contest-create/duplicate" "$body" | out '"criado: \(.contest_id)  admin: \(.admin_login)\(if .admin_password then "  senha: \(.admin_password)" else "" end)\n  url: \(.url)"'"$JQ_SKIPPED" || return
+  api_t POST "/treino/contest-create/duplicate" "$body" | out '"criado: \(.contest_id)  admin: \(.admin_login)\(if .admin_password then "  senha: \(.admin_password)" elif .admin_copied then " (a mesma senha de lá)" else "" end)\n  url: \(.url)"'"$JQ_COPIED$JQ_SKIPPED" || return
   [[ -n "$(jq -r '.users_from // empty' <<<"$body")" ]] && _shared_warn; return 0; }
 cmd_template(){ need_login_t; local sub="${1:-list}"; shift || true
   case "$sub" in
