@@ -8,6 +8,9 @@
 # (+ A.pdf quando há PDF), `statement A --lang en` só o EN, `--lang es` falha listando os
 # disponíveis, `fetch` baixa tudo p/ todos os problemas, e no treino `statement org#slug` grava
 # slug.html + slug.en.html de `statements`. Roda no artefato dist/moj-comp se existir, senão no repo.
+# Treino por idioma (07/12/2026): `statement --lang X` pede `&lang=X` e lê o `statement` de um idioma; sem --lang pede
+# a resposta completa (precisa de todos); `samples` pede `&part=meta` (sem enunciado). Com OLD_SERVER=1 o curl falso
+# ignora os parâmetros e manda a resposta completa (servidor antigo): tudo continua funcionando.
 set -u
 CLI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -21,6 +24,7 @@ cat > "$T/bin/curl" <<'CURL'
 out=""; url=""; want_code=0
 while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift 2;; -w) want_code=1; shift 2;; -D) shift 2;; -H|-A|-X|--max-time|--data-binary) shift 2;; http*) url="$1"; shift;; *) shift;; esac; done
 body=""; code=200
+printf '%s\n' "$url" >> "${CURL_LOG:-/dev/null}"
 case "$url" in
   */contest/problems*) body='{"success":true,"statement_langs":["pt","en"],"default_statement_lang":"en","problems":[{"short_name":"A","problem_id":"col#pa","full_name":"Alfa","has_statement_html":true,"has_statement_pdf":true,"statement_langs":["pt","en"],"time_limits":{"c":"1"}},{"short_name":"B","problem_id":"col#pb","full_name":"Beta","has_statement_html":true,"has_statement_pdf":false,"statement_langs":["pt"],"time_limits":{}}]}';;
   */contest/statement*problem=A*format=html*lang=en*) body='<html>EN A</html>';;
@@ -31,6 +35,10 @@ case "$url" in
   */contest/statement*) code=404; body='{"success":false,"error":{"code":"statement_notfound"}}';;
   */contest/samples*problem=A*) body='{"success":true,"problem":"A","problem_id":"col#pa","samples":[{"name":"sample1","input":"1 2\n","output":"3\n"},{"name":"sample2","input":"5\n","output":"5\n"}]}';;
   */contest/samples*) body='{"success":true,"problem":"B","problem_id":"col#pb","samples":[]}';;
+  */treino/problem?id=*part=meta*|*/treino/problem?id=*lang=*) if [[ -n "${OLD_SERVER:-}" ]]; then body="$(cat "$FULL_TREINO")"
+     elif [[ "$url" == *part=meta* ]]; then body='{"success":true,"id":"col#pa","title":"Eco","samples":[{"name":"sample1","input":"9\n","output":"9\n"}],"statement_langs":["pt","en"],"titles":{"pt":"Eco","en":"Echo"}}'
+     elif [[ "$url" == *lang=en* ]]; then body="{\"success\":true,\"id\":\"col#pa\",\"title\":\"Eco\",\"statement_langs\":[\"pt\",\"en\"],\"statement\":{\"lang\":\"en\",\"title\":\"Echo\",\"html_b64\":\"$(printf '<html>EN NOVO</html>' | base64 -w0)\"}}"
+     else body="{\"success\":true,\"id\":\"col#pa\",\"title\":\"Eco\",\"statement_langs\":[\"pt\",\"en\"],\"statement\":{\"lang\":\"pt\",\"title\":\"Eco\",\"html_b64\":\"$(printf '<html>PT NOVO</html>' | base64 -w0)\"}}"; fi;;
   */treino/problem?id=*) body="{\"success\":true,\"id\":\"col#pa\",\"title\":\"Eco\",\"samples\":[{\"name\":\"sample1\",\"input\":\"9\\n\",\"output\":\"9\\n\"}],\"statement_langs\":[\"pt\",\"en\"],\"statement_html_b64\":\"$(printf '<html>PT TREINO</html>' | base64 -w0)\",\"statements\":{\"en\":{\"title\":\"Echo\",\"html_b64\":\"$(printf '<html>EN TREINO</html>' | base64 -w0)\"}}}";;
   */contest/beacon*) body='{"success":true,"server_utc":1,"beacon":"x"}';;
   *) body='{"success":true}';;
@@ -40,6 +48,9 @@ if [[ -n "$out" ]]; then printf '%s' "$body" > "$out"; else printf '%s' "$body";
 exit 0
 CURL
 chmod +x "$T/bin/curl"
+# a resposta COMPLETA do treino (a de sempre; o servidor antigo manda esta para qualquer parâmetro)
+printf '%s' "{\"success\":true,\"id\":\"col#pa\",\"title\":\"Eco\",\"samples\":[{\"name\":\"sample1\",\"input\":\"9\\n\",\"output\":\"9\\n\"}],\"statement_langs\":[\"pt\",\"en\"],\"statement_html_b64\":\"$(printf '<html>PT TREINO</html>' | base64 -w0)\",\"statements\":{\"en\":{\"title\":\"Echo\",\"html_b64\":\"$(printf '<html>EN TREINO</html>' | base64 -w0)\"}}}" > "$T/full-treino.json"
+export FULL_TREINO="$T/full-treino.json" CURL_LOG="$T/urls"
 BIN="$CLI/dist/moj-comp"; [[ -x "$BIN" ]] || BIN="$CLI/moj-comp"
 echo "usando: $BIN"
 run(){ ( cd "$T/work" && PATH="$T/bin:$PATH" MOJ_CONFIG_DIR="$T/cfg" MOJ_UA_FILE=/nonexistent bash "$BIN" -c "$1" "${@:2}" 2>"$T/err" ); echo $? > "$T/rc"; }
@@ -77,8 +88,12 @@ chk "mensagem: idiomas pt, en, padrão en" 'grep -q "idiomas: pt, en, padrão en
 echo "== treino: statement org#slug grava slug.html + slug.en.html =="
 rm -rf "$T/work"/*; run treino statement 'col#pa' > "$T/out" || true
 chk "pa.html PT e pa.en.html EN"         '[[ "$(cat "$T/work/pa.html")" == "<html>PT TREINO</html>" && "$(cat "$T/work/pa.en.html")" == "<html>EN TREINO</html>" ]]'
+chk "sem --lang: pede a resposta completa (sem lang= nem part=)" '[[ "$(grep "/treino/problem" "$T/urls" | tail -1)" != *lang=* && "$(grep "/treino/problem" "$T/urls" | tail -1)" != *part=* ]]'
 rm -rf "$T/work"/*; run treino statement 'col#pa' --lang en > "$T/out" || true
 chk "--lang en: só pa.en.html"           '[[ -s "$T/work/pa.en.html" && ! -e "$T/work/pa.html" ]]'
+chk "--lang en: pediu lang=en e gravou o idioma servido" '[[ "$(grep "/treino/problem" "$T/urls" | tail -1)" == *"&lang=en"* && "$(cat "$T/work/pa.en.html")" == "<html>EN NOVO</html>" ]]'
+rm -rf "$T/work"/*; run treino statement 'col#pa' --lang pt > "$T/out" || true
+chk "--lang pt: só pa.html, do statement"  '[[ "$(cat "$T/work/pa.html" 2>/dev/null)" == "<html>PT NOVO</html>" && ! -e "$T/work/pa.en.html" ]]'
 run treino statement 'col#pa' --lang es > "$T/out" || true
 chk "--lang es: erro com a lista"        '[[ "$(cat "$T/rc")" != 0 ]] && grep -q "idiomas disponíveis: pt, en" "$T/err"'
 
@@ -99,6 +114,16 @@ chk "resumo cita os exemplos"              'grep -q "exemplos: 2 par(es) em samp
 echo "== treino: samples org#slug =="
 run treino samples col#pa > "$T/out" || true
 chk "samples/pa/sample1.in = 9"            '[[ "$(cat "$T/work/samples/pa/sample1.in")" == 9 ]]'
+chk "samples pediu part=meta (sem o enunciado)" '[[ "$(grep "/treino/problem" "$T/urls" | tail -1)" == *"&part=meta"* ]]'
+echo "== treino com servidor ANTIGO (ignora lang/part, manda tudo) =="
+export OLD_SERVER=1
+rm -rf "$T/work"/*; run treino statement 'col#pa' --lang en > "$T/out" || true
+chk "antigo, --lang en: pa.en.html da resposta completa" '[[ "$(cat "$T/work/pa.en.html" 2>/dev/null)" == "<html>EN TREINO</html>" && ! -e "$T/work/pa.html" ]]'
+run treino statement 'col#pa' --lang es > "$T/out" || true
+chk "antigo, --lang es: erro com a lista" '[[ "$(cat "$T/rc")" != 0 ]] && grep -q "idiomas disponíveis: pt, en" "$T/err"'
+rm -rf "$T/work"/*; run treino samples col#pa > "$T/out" || true
+chk "antigo, samples: sample1.in = 9"      '[[ "$(cat "$T/work/samples/pa/sample1.in" 2>/dev/null)" == 9 ]]'
+unset OLD_SERVER
 echo "== help cita samples =="
 run prova help > "$T/out" || true
 chk "help tem 'samples <letra>'"           'grep -q "samples <letra>" "$T/out"'

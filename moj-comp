@@ -230,16 +230,18 @@ cmd_problems(){ need_contest; local filtro="${1:-}"
 # statement <id|letra> — baixa UM enunciado (treino: /treino/problem?id=; contest: do fetch)
 # statement <id|letra> [--lang pt|en|es] — baixa UM enunciado em TODOS os idiomas oferecidos
 # (ou só o de --lang): treino = /treino/problem (statements{<lang>}); contest = /contest/statement?lang=.
+# Treino com --lang pede `&lang=<l>` (07/12/2026): o servidor manda só aquele idioma em `statement{lang,html_b64}`
+# em vez de todos; servidor antigo ignora o parâmetro e manda a resposta completa — os dois formatos são lidos.
 cmd_statement(){ need_contest; local ref="" only=""
   while [[ $# -gt 0 ]]; do case "$1" in --lang) only="${2:-}"; shift 2;; *) ref="$1"; shift;; esac; done
   [[ -n "$ref" ]] || die "uso: $MOJ_TOOL statement <id do problema$( _is_treino || echo '|letra')> [--lang pt|en|es]"
   [[ -z "$only" || "$only" =~ ^(pt|en|es)$ ]] || die "--lang aceita pt, en ou es"
   if _is_treino; then
     local r rc=0 langs l sfx got="" slug="${ref##*#}"
-    r="$(_api_net GET "/treino/problem?id=$(enc "$ref")")" && rc=0 || rc=$?
+    r="$(_api_net GET "/treino/problem?id=$(enc "$ref")${only:+&lang=$only}")" && rc=0 || rc=$?
     [[ $rc -eq 7 ]] && die "sem rede."
     [[ $rc -ne 0 ]] && die "problema '$ref' não achado (o id é org#slug — busque com: $MOJ_TOOL problems <busca>)"
-    jq -e '.statement_html_b64 // empty | length > 0' >/dev/null 2>&1 <<<"$r" || die "problema '$ref' sem enunciado servível"
+    jq -e '(.statement.html_b64? // .statement_html_b64) // empty | length > 0' >/dev/null 2>&1 <<<"$r" || die "problema '$ref' sem enunciado servível"
     langs="$(jq -r '(.statement_langs // ["pt"]) | join(" ")' <<<"$r")"
     if [[ -n "$only" ]]; then
       [[ " $langs " == *" $only "* ]] || die "o problema '$ref' não tem enunciado em '$only' — idiomas disponíveis: ${langs// /, }"
@@ -247,8 +249,9 @@ cmd_statement(){ need_contest; local ref="" only=""
     fi
     for l in $langs; do
       sfx=""; [[ "$l" != pt ]] && sfx=".$l"
-      if [[ "$l" == pt ]]; then jq -r '.statement_html_b64' <<<"$r" | _b64dec > "./$slug$sfx.html"
-      else jq -r --arg l "$l" '.statements[$l].html_b64 // empty' <<<"$r" | _b64dec > "./$slug$sfx.html"; fi
+      # um idioma (`statement`, o servido — só vale se for o pedido) ou a resposta completa (PT + `statements`)
+      jq -r --arg l "$l" 'if (.statement | type) == "object" then (if .statement.lang == $l then .statement.html_b64 else "" end)
+        elif $l == "pt" then .statement_html_b64 // "" else .statements[$l].html_b64 // "" end' <<<"$r" | _b64dec > "./$slug$sfx.html"
       [[ -s "./$slug$sfx.html" ]] && got="${got:+$got }./$slug$sfx.html" || rm -f "./$slug$sfx.html"
     done
     echo "enunciado: $got  ($(jq -r '.title // ""' <<<"$r"))  — abra no navegador"
@@ -279,14 +282,15 @@ _samples_write(){ local arr="$1" d="$2" n=0 name
   printf '%s' "$n"; }
 # samples <letra|org#slug> [--dir D] — os exemplos do enunciado como arquivos (o MESMO conjunto
 # que o enunciado mostra; o servidor nunca expõe teste oculto). Contest: /contest/samples; treino:
-# o campo `samples` do /treino/problem. Sem exemplos como dado (problema com SAMPLE=no, ou enunciado
+# o campo `samples` do /treino/problem (`&part=meta`: sem o enunciado junto, 07/12/2026; servidor antigo ignora e manda
+# tudo, com o mesmo campo). Sem exemplos como dado (problema com SAMPLE=no, ou enunciado
 # enviado pronto pela organização) = aviso, rc 0.
 cmd_samples(){ need_contest; local ref="" root="./samples"
   while [[ $# -gt 0 ]]; do case "$1" in --dir) root="${2:-./samples}"; shift 2;; *) ref="$1"; shift;; esac; done
   [[ -n "$ref" ]] || die "uso: $MOJ_TOOL samples <$( _is_treino && echo 'org#slug' || echo 'letra')> [--dir pasta]"
   local r rc=0 arr n sub
   if _is_treino; then
-    r="$(_api_net GET "/treino/problem?id=$(enc "$ref")")" && rc=0 || rc=$?
+    r="$(_api_net GET "/treino/problem?id=$(enc "$ref")&part=meta")" && rc=0 || rc=$?
     [[ $rc -eq 7 ]] && die "sem rede."
     [[ $rc -ne 0 ]] && die "problema '$ref' não achado (o id é org#slug — busque com: $MOJ_TOOL problems <busca>)"
     sub="${ref##*#}"
