@@ -182,6 +182,9 @@ Because of this, `moj push` and `moj upload` require a title.
   tests/input/sample1  tests/output/sample1   # examples (paired; shown in the statement).
                             #   No example: SAMPLE=no in conf (see below).
   tests/input/<name>   tests/output/<name>    # hidden tests (judging)
+                            #   Input as a DIRECTORY (tests/input/<name>/, several files): push does not send it
+                            #   (the server keeps its own) and clone does not bring it; it changes by `moj upload`
+                            #   of a copy that has it — a clone uploaded with `moj upload` deletes it.
   tests/score               # (optional) score groups per subtask. It travels in push and clone.
   sols/{good,wrong,slow,pass,upcoming}/<file>   # solutions by category (good = accepted)
   scripts/                  # (optional) special judging (compile, compare, checker, referee).

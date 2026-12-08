@@ -75,7 +75,12 @@ Workspace multi-repo: ver `../CLAUDE.md`.
   traduz `tl_no_margin`/`tle_no_margin`/`tle_unmeasured`/`other_method` e o estado `unmeasured`. Número que vem do
   JSON passa por `n0` antes de ir p/ o texto: o jq 1.7+ imprime o literal `2.0` como veio, o 1.6 imprime `2`.
   `moj test --run` grava as duas metades na tabela local. `conf_get`/`conf_set` leem a ÚLTIMA linha sem `\n`
-  final (o `conf_set` a APAGAVA ao regravar). Teste: `test/tl-method-conf.sh`.
+  final (o `conf_set` a APAGAVA ao regravar). Teste: `test/tl-method-conf.sh`. O conf é SOURCEADO no juiz: o
+  `conf_set` põe entre aspas o valor com espaço e deixa INTOCADA a linha de mesmo valor (aspas à parte) — o `conf_get`
+  tira as aspas, e Enter no `moj edit → 8 → 1` regravava `TLMOD[calibrafactor]=".05 + 1"` cru (o juiz caía no 1,35) e
+  mudava o tl-checksum (08/12/2026). Teste: `test/conf-quote.sh`. Teste com a entrada em DIRETÓRIO (`tests/input/<nome>/`)
+  o `_pairs` pula (o `--rawfile` num diretório matava o push) e o `push` avisa; `ls -1vd` p/ o exemplo. Teste:
+  `test/dir-tests.sh`.
 - **Relógio do TL (05/11/2026; `cdmoj/docs/PACOTE.md` "Relógio do TL")**: `moj edit → 8 → 13` grava `TLCLOCK`
   (wall|cpu; `wall` tira a linha e o `WALLTL` junto) com `conf_set` — NO FIM do conf, porque a linha fica DENTRO do
   tl-checksum (o contrário do TLMETHOD: trocar recalibra); `→ 14` grava/limpa o `WALLTL` (1 a 60 s; só com `cpu`). O

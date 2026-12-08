@@ -116,10 +116,13 @@ _pairs(){ local d="$1" w="$2" of="$3" nm op ex idx notes='[]'
   : > "$of"
   [[ "$w" == sample && -f "$d/docs/sample-notes.json" ]] && { notes="$(jq -c . "$d/docs/sample-notes.json" 2>/dev/null)"; [[ -n "$notes" ]] || notes='[]'; }
   local names=(); shopt -s nullglob
-  if [[ "$w" == sample ]]; then mapfile -t names < <(cd "$d/tests/input" 2>/dev/null && ls -1v sample* 2>/dev/null)
+  if [[ "$w" == sample ]]; then mapfile -t names < <(cd "$d/tests/input" 2>/dev/null && ls -1vd sample* 2>/dev/null)  # -d: exemplo em diretório = 1 nome, não o conteúdo
   else local f; for f in "$d/tests/input"/*; do nm="$(basename "$f")"; [[ "$nm" == sample* ]] || names+=("$nm"); done; fi
   shopt -u nullglob
   for nm in "${names[@]}"; do
+    # entrada em DIRETÓRIO (tests/input/<nome>/, lida pelo run.sh do pacote — PDDL/SAS, 08/12/2026): não é texto, o
+    # push não a leva (o `--rawfile` num diretório matava o push inteiro); o servidor mantém a dele (moj upload muda)
+    [[ -d "$d/tests/input/$nm" ]] && continue
     op="$d/tests/output/$nm"; [[ -f "$op" ]] || op=/dev/null
     # nota do exemplo: formato de autoria docs/notes/<sample>.md (markdown puro, --rawfile —
     # nota grande nunca passa por argv); legado sample-notes.json por índice
@@ -379,8 +382,15 @@ json_to_pkg(){ local jf="$1" d="$2" id="$3" _t
 # A ÚLTIMA linha sem \n final (o conf que o editor web grava) também conta: sem o `|| [[ -n "$line" ]]`,
 # o `read` devolve 1 nela, o conf_get não a achava e o conf_set a APAGAVA ao regravar o arquivo.
 conf_get(){ local d="$1" k="$2" line; [[ -f "$d/conf" ]] || return 0; while IFS= read -r line || [[ -n "$line" ]]; do [[ "$line" == "$k="* ]] && { line="${line#"$k"=}"; line="${line%\"}"; printf '%s' "${line#\"}"; return 0; }; done < "$d/conf"; return 0; }
+# conf_set: o conf é SOURCEADO no juiz — valor com espaço vai entre aspas (`TLMOD[calibrafactor]=.05 + 1` cru roda o `+`
+# como comando e a chave some: o juiz caía no 1,35), e a linha com o MESMO valor (aspas à parte) fica como está (outros
+# bytes = outro tl-checksum = recalibração). O conf_get tira as aspas; Enter no `moj edit → 8` regravava sem elas (08/12/2026)
+_conf_unq(){ local x="$1"; if [[ "$x" == \"*\" || "$x" == \'*\' ]] && (( ${#x} >= 2 )); then x="${x:1:${#x}-2}"; fi; printf '%s' "$x"; }
 conf_set(){ local d="$1" k="$2" v="$3" line found=0 tmp; tmp="$(mktemp)"
-  [[ -f "$d/conf" ]] && while IFS= read -r line || [[ -n "$line" ]]; do if [[ "$line" == "$k="* ]]; then [[ -n "$v" ]] && printf '%s=%s\n' "$k" "$v" >> "$tmp"; found=1; else printf '%s\n' "$line" >> "$tmp"; fi; done < "$d/conf"
+  [[ "$v" =~ [[:space:]] && "$v" != \"*\" && "$v" != \'*\' && "$v" != *\"* ]] && v="\"$v\""
+  [[ -f "$d/conf" ]] && while IFS= read -r line || [[ -n "$line" ]]; do if [[ "$line" == "$k="* ]]; then
+    if [[ -n "$v" && "$(_conf_unq "${line#"$k"=}")" == "$(_conf_unq "$v")" ]]; then printf '%s\n' "$line" >> "$tmp"
+    else [[ -n "$v" ]] && printf '%s=%s\n' "$k" "$v" >> "$tmp"; fi; found=1; else printf '%s\n' "$line" >> "$tmp"; fi; done < "$d/conf"
   [[ $found -eq 0 && -n "$v" ]] && printf '%s=%s\n' "$k" "$v" >> "$tmp"; mv -f "$tmp" "$d/conf"; }
 # conf_set_top <dir> <chave> <valor> — tira as linhas da chave e, com valor, grava `chave=valor` na 1ª linha. O
 # resto do conf fica igual BYTE A BYTE (inclusive sem o \n final). É o caso do TLMETHOD: a linha dele sai do
@@ -1213,6 +1223,8 @@ cmd_push(){ need_login
     echo "  ⚠ sem título — vai usar o nome da pasta ('$prob')."
   fi
   if ! gate "$d"; then [[ $force -eq 1 ]] || die "pré-voo falhou (use --force só p/ rascunho privado)."; echo "  (--force: subindo mesmo assim)"; fi
+  local _dt="" _df; for _df in "$d/tests/input"/*/; do [[ -d "$_df" ]] || continue; _df="${_df%/}"; _dt+="${_dt:+, }${_df##*/}"; done
+  [[ -n "$_dt" ]] && echo "  (teste(s) com a entrada em diretório: $_dt — o push não os leva e o servidor mantém os dele; mudam pelo moj upload)"
   # corpo via ARQUIVO (testes grandes estouram o argv do jq/curl): pkg_to_json escreve, jq injeta
   # id/repo lendo o arquivo, e o POST vai por api_post_file (--data-binary @arquivo).
   local bf bf2 resp; bf="$(mktemp)"; bf2="$(mktemp)"

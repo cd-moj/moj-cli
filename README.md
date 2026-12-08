@@ -182,6 +182,9 @@ injeta o `<h1>`. Um `% Título` no topo do enunciado é legado. O renderizador o
   tests/input/sample1  tests/output/sample1   # exemplos (pareados; aparecem no enunciado).
                             #   Sem exemplo: SAMPLE=no no conf (veja abaixo).
   tests/input/<nome>   tests/output/<nome>    # testes ocultos (correção)
+                            #   Entrada em DIRETÓRIO (tests/input/<nome>/, vários arquivos): o push não a leva
+                            #   (o servidor mantém a dele) e o clone não a traz; ela muda pelo `moj upload` de
+                            #   uma cópia que a tenha — um clone enviado com `moj upload` a apaga.
   tests/score               # (opcional) grupos de pontuação por subtarefa. Viaja no push e no clone.
   sols/{good,wrong,slow,pass,upcoming}/<arquivo>   # soluções por categoria (good = aceita)
   scripts/                  # (opcional) correção especial (compile, compare, checker, árbitro).
