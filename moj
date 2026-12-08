@@ -37,6 +37,7 @@
 #   moj title [dir] [--lang en|es] [<t>]  Mostra ou define o título (o da tradução com --lang).
 #   moj download [<id>] [arq] [--sha <sha>]  Baixa o pacote. --sha baixa a versão do commit.
 #   moj upload [<id>] [dir|arq] [--force] [--overwrite]  Sobe o pacote inteiro. Mesma trava do push.
+#                                         --force também apaga os testes em diretório que o pacote não traz.
 #   moj languages [dir] [c,cpp,py,…|all]  Define as linguagens de submissão. Obrigatória em
 #                                         problema de função ou de ban.
 # Idiomas do enunciado: docs/enunciado.md é o português. docs/enunciado.<lang>.md (en, es) é a
@@ -934,6 +935,9 @@ cmd_clone(){ need_login; [[ $# -ge 1 ]] || die "uso: moj clone <id> [dir]"
   json_to_pkg "$sf" "$d" "$id"
   pkg_base_save "$d"   # linha de base: o `moj pull` sabe o que VOCÊ mudou; o push manda o base_rev
   echo "clonado ./$d  (editable: $(jq -r '.editable // false' < "$sf"))"
+  # teste com a entrada em DIRETÓRIO não vira texto: o source só diz quais são (`tests_dirs`) e o clone não os traz
+  local _td; _td="$(jq -r '(.tests_dirs // []) | if length > 0 then "\(length) (\(.[:5] | join(", "))\(if length > 5 then ", …" else "" end))" else empty end' < "$sf" 2>/dev/null || true)"
+  [[ -n "$_td" ]] && echo "  ⚠ o servidor tem teste(s) com a entrada em diretório que o clone NÃO traz: $_td. O push os mantém; um \`moj upload\` desta pasta é recusado (com --force, apaga)."
   rm -f "$sf"; }
 
 # conferência LOCAL do tests/score — espelha a semântica do juiz (mojtools/score-summary.sh):
@@ -1413,8 +1417,11 @@ cmd_upload(){ need_login
   # muda; upload nem publica nem despublica). O aviso antigo de "DESPUBLICA" era de antes do
   # servidor proteger o meta (cdmoj 7bbe17a) e ficou obsoleto — removido.
   local bf b64; bf="$(mktemp)"; b64="$(mktemp)"; _b64enc "$tarball" > "$b64"
-  jq -n --arg id "$id" --rawfile t "$b64" --arg b "$base" --argjson ow "$ow" \
-    '{id:$id,tar_b64:$t} + (if $ow then {force:true} elif $b != "" then {base_rev:$b} else {} end)' > "$bf"
+  # --force também confirma APAGAR os testes com a entrada em diretório que o pacote não traz (o servidor recusa com
+  # 409 dir_tests_dropped sem isso — o `moj clone` não os traz, e o envio troca o pacote inteiro)
+  jq -n --arg id "$id" --rawfile t "$b64" --arg b "$base" --argjson ow "$ow" --argjson f "$force" \
+    '{id:$id,tar_b64:$t} + (if $ow then {force:true} elif $b != "" then {base_rev:$b} else {} end)
+     + (if $f == 1 then {drop_dir_tests:true} else {} end)' > "$bf"
   local resp; resp="$(_post_rev "/problems/upload" "$bf" "moj upload --overwrite")" || { rm -f "$bf" "$b64" ${tmptar:+"$tmptar"}; exit 1; }
   jq -r '"enviado: \(.id)  sha \(.sha)"' <<<"$resp"
   [[ -n "$srcpkg" ]] && _base_after_send "$srcpkg" "$resp"

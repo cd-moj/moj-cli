@@ -7,7 +7,8 @@
 # O push manda teste como TEXTO (`--rawfile`); num diretório o jq morria ("It's a directory") e o push inteiro saía
 # com rc 2. Agora o pkg_to_json pula o diretório (o servidor mantém o dele, e o `moj upload` — o pacote inteiro — é
 # quem o muda) e o resto do corpo sai igual. Sem rede: as funções são carregadas com MOJ_CLI_LIB_ONLY=1. A ponta a
-# ponta (clone/push/upload contra o router de verdade) foi conferida na bancada local em 08/12/2026.
+# ponta (clone/push/upload contra o router de verdade) foi conferida na bancada local em 08/12/2026. Também: o `moj upload
+# --force` manda `drop_dir_tests:true` (o servidor recusa com 409 dir_tests_dropped sem ele) e o `moj clone` avisa.
 set -u
 CLI="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -40,7 +41,31 @@ DBG="rc=$rc $(head -c 300 "$T/err")"; chk "não morre" '[[ $rc == 0 && ! -s "$T/
 DBG="$(jq -c '[.examples[]?.input]' <<<"$J" 2>&1)"; chk "examples = só o sample1" '[[ "$DBG" == "[\"1\\n\"]" ]]'
 
 echo "== o aviso do push =="
-DBG="$(grep -c 'teste(s) com a entrada em diretório' "$CLI/moj")"; chk "cmd_push avisa (o texto existe uma vez)" '[[ "$DBG" == 1 ]]'
+DBG="$(grep -c 'o push não os leva e o servidor mantém os dele' "$CLI/moj")"; chk "cmd_push avisa (o texto existe uma vez)" '[[ "$DBG" == 1 ]]'
+
+echo "== moj upload: --force confirma apagar os testes em diretório (drop_dir_tests) =="
+# só a rede vira stub: o corpo que iria ao /problems/upload fica em arquivo
+upbody(){ ( need_login(){ :; }; _base_after_send(){ :; }
+            _post_rev(){ cp "$2" "$T/up.json"; echo '{"id":"col#p","sha":"abc"}'; }
+            cmd_upload "$@" ) >"$T/up.out" 2>&1; }
+rm -f "$T/up.json"; upbody col#p "$P"
+DBG="$(cat "$T/up.out")"; chk "sem --force: envia" '[[ -s "$T/up.json" ]]'
+DBG="$(jq -c 'del(.tar_b64)' "$T/up.json" 2>&1)"; chk "sem --force: sem drop_dir_tests" '[[ "$(jq -r "has(\"drop_dir_tests\")" "$T/up.json")" == false ]]'
+rm -f "$T/up.json"; upbody col#p "$P" --force
+DBG="$(jq -c 'del(.tar_b64)' "$T/up.json" 2>&1)"; chk "com --force: drop_dir_tests:true" '[[ "$(jq -r .drop_dir_tests "$T/up.json")" == true ]]'
+rm -f "$T/up.json"; upbody col#p "$P" --force --overwrite
+DBG="$(jq -c 'del(.tar_b64)' "$T/up.json" 2>&1)"; chk "--force --overwrite: os dois campos" '[[ "$(jq -c "[.force, .drop_dir_tests]" "$T/up.json")" == "[true,true]" ]]'
+
+echo "== moj clone avisa os testes em diretório que não traz =="
+clone_out(){ ( need_login(){ :; }; pkg_base_save(){ :; }; json_to_pkg(){ mkdir -p "$2"; }
+               api_get_to_file(){ printf '%s' "$SRCJ" > "$2"; }
+               cd "$T" && cmd_clone col#p "cl$1" ) 2>&1; }
+SRCJ='{"editable":true,"tests":[],"tests_dirs":["fga","mprime"]}'; DBG="$(clone_out 1)"
+chk "com tests_dirs: avisa com a contagem e os nomes" '[[ "$DBG" == *"2 (fga, mprime)"* && "$DBG" == *"moj upload"* ]]'
+SRCJ='{"editable":true,"tests":[],"tests_dirs":["a","b","c","d","e","f"]}'; DBG="$(clone_out 2)"
+chk "mais de 5: corta com …" '[[ "$DBG" == *"6 (a, b, c, d, e, …)"* ]]'
+SRCJ='{"editable":true,"tests":[]}'; DBG="$(clone_out 3)"
+chk "servidor antigo (sem o campo) ou sem diretório: calado" '[[ "$DBG" != *"diretório"* ]]'
 
 echo "RESULT: $pass passed, $fail failed"
 (( fail == 0 ))

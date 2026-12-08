@@ -133,7 +133,7 @@ The menu shows the fields of the page. Type a number or a letter to edit a field
 | `moj preview [dir] [--lang en\|es]` | Renders the statement as HTML and opens it in the browser. `--lang` renders the translation, with the translated title and explanations. | `moj preview --lang en` |
 | `moj title [dir] [--lang en\|es] [<title>]` | Shows or sets the title. With `--lang`, the title of the translation. It writes to `.moj-id`. It applies on the next `push`. | `moj title . --lang en "Sum"` |
 | `moj download [<id>] [file] [--sha <sha>]` | Downloads the whole package. `--sha` downloads the version of that commit. | `moj download apc#vetor1` |
-| `moj upload [<id>] [dir\|file] [--force] [--overwrite]` | Uploads the whole package. It has the same lock as `push` (`--overwrite` sends over it). The CLI packs a directory. It excludes `.git`, caches, `.moj-id` and `.moj-base`, and generates a `.moj-meta.json` with the title, collections and languages from `.moj-id`. Formats: `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.zip`. A missing meta keeps the server values. A tar without the `tags` file keeps the tags. | `moj upload apc#vetor1 ./vetor1` |
+| `moj upload [<id>] [dir\|file] [--force] [--overwrite]` | Uploads the whole package. It has the same lock as `push` (`--overwrite` sends over it). The CLI packs a directory. It excludes `.git`, caches, `.moj-id` and `.moj-base`, and generates a `.moj-meta.json` with the title, collections and languages from `.moj-id`. Formats: `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.zip`. A missing meta keeps the server values. A tar without the `tags` file keeps the tags. A package missing a test whose input is a directory in the problem is refused; `--force` confirms deleting it. | `moj upload apc#vetor1 ./vetor1` |
 | `moj languages [dir] [c,cpp,py,…\|all]` | Sets the list of submission languages of the problem. Without an argument, it shows the list. `all` allows all standard languages. It writes to `.moj-id`. It applies on the next `push`. Required for function or ban problems: without it, a language switch bypasses the driver. | `moj languages ./p c,py` |
 | `moj export <id> [file.tar.gz]` · `moj import <package> <dir> [prob]` | Exports in the ICPC/Kattis format. Imports a Kattis package as a MOJ problem. The `.kattis.json` file keeps the round-trip lossless. | `moj export apc#vetor1` |
 | `moj rm <id> [--yes]` | Removes the problem from the bank and from training. It asks for confirmation with the id. With `--yes` (or `-y`), it does not ask: use it in scripts. | `moj rm apc#old` |
@@ -183,8 +183,9 @@ Because of this, `moj push` and `moj upload` require a title.
                             #   No example: SAMPLE=no in conf (see below).
   tests/input/<name>   tests/output/<name>    # hidden tests (judging)
                             #   Input as a DIRECTORY (tests/input/<name>/, several files): push does not send it
-                            #   (the server keeps its own) and clone does not bring it; it changes by `moj upload`
-                            #   of a copy that has it — a clone uploaded with `moj upload` deletes it.
+                            #   (the server keeps its own) and clone does not bring it (it lists them); it changes
+                            #   by `moj upload` of a copy that has it. An upload without it is refused
+                            #   (dir_tests_dropped); `moj upload --force` confirms deleting it.
   tests/score               # (optional) score groups per subtask. It travels in push and clone.
   sols/{good,wrong,slow,pass,upcoming}/<file>   # solutions by category (good = accepted)
   scripts/                  # (optional) special judging (compile, compare, checker, referee).

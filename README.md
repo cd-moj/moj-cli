@@ -133,7 +133,7 @@ O menu mostra os campos da página. Digite um número ou uma letra para editar u
 | `moj preview [dir] [--lang en\|es]` | Renderiza o enunciado em HTML e abre no navegador. `--lang` renderiza a tradução, com o título e as explicações traduzidas. | `moj preview --lang en` |
 | `moj title [dir] [--lang en\|es] [<título>]` | Mostra ou define o título. Com `--lang`, o título da tradução. Grava no `.moj-id`. Aplica no próximo `push`. | `moj title . --lang en "Sum"` |
 | `moj download [<id>] [arq] [--sha <sha>]` | Baixa o pacote inteiro. `--sha` baixa a versão daquele commit. | `moj download apc#vetor1` |
-| `moj upload [<id>] [dir\|arq] [--force] [--overwrite]` | Sobe o pacote inteiro. Tem a mesma trava do `push` (`--overwrite` envia por cima). Um diretório é empacotado pela CLI. A CLI exclui `.git`, caches, `.moj-id` e `.moj-base`, e gera um `.moj-meta.json` com título, coleções e linguagens do `.moj-id`. Formatos: `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.zip`. Meta ausente preserva o que está no servidor. Tar sem o arquivo `tags` preserva as tags. | `moj upload apc#vetor1 ./vetor1` |
+| `moj upload [<id>] [dir\|arq] [--force] [--overwrite]` | Sobe o pacote inteiro. Tem a mesma trava do `push` (`--overwrite` envia por cima). Um diretório é empacotado pela CLI. A CLI exclui `.git`, caches, `.moj-id` e `.moj-base`, e gera um `.moj-meta.json` com título, coleções e linguagens do `.moj-id`. Formatos: `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.zip`. Meta ausente preserva o que está no servidor. Tar sem o arquivo `tags` preserva as tags. Pacote sem um teste com a entrada em diretório que o problema tem é recusado; `--force` confirma apagá-lo. | `moj upload apc#vetor1 ./vetor1` |
 | `moj languages [dir] [c,cpp,py,…\|all]` | Define a lista de linguagens de submissão do problema. Sem argumento, mostra a lista. `all` libera todas as padrão. Grava no `.moj-id`. Aplica no próximo `push`. Obrigatória em problema de função ou de ban: sem ela, trocar a linguagem burla o driver. | `moj languages ./p c,py` |
 | `moj export <id> [arq.tar.gz]` · `moj import <pacote> <pasta> [prob]` | Exporta no formato ICPC/Kattis. Importa um pacote Kattis como problema MOJ. O `.kattis.json` garante o round-trip. | `moj export apc#vetor1` |
 | `moj rm <id> [--yes]` | Remove o problema do acervo e do treino. Pede a confirmação com o id. Com `--yes` (ou `-y`), não pergunta: use em scripts. | `moj rm apc#velho` |
@@ -183,8 +183,9 @@ injeta o `<h1>`. Um `% Título` no topo do enunciado é legado. O renderizador o
                             #   Sem exemplo: SAMPLE=no no conf (veja abaixo).
   tests/input/<nome>   tests/output/<nome>    # testes ocultos (correção)
                             #   Entrada em DIRETÓRIO (tests/input/<nome>/, vários arquivos): o push não a leva
-                            #   (o servidor mantém a dele) e o clone não a traz; ela muda pelo `moj upload` de
-                            #   uma cópia que a tenha — um clone enviado com `moj upload` a apaga.
+                            #   (o servidor mantém a dele) e o clone não a traz (avisa quais); ela muda pelo
+                            #   `moj upload` de uma cópia que a tenha. Upload sem ela é recusado
+                            #   (dir_tests_dropped); `moj upload --force` confirma apagá-la.
   tests/score               # (opcional) grupos de pontuação por subtarefa. Viaja no push e no clone.
   sols/{good,wrong,slow,pass,upcoming}/<arquivo>   # soluções por categoria (good = aceita)
   scripts/                  # (opcional) correção especial (compile, compare, checker, árbitro).

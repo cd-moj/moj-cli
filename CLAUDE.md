@@ -79,8 +79,9 @@ Workspace multi-repo: ver `../CLAUDE.md`.
   `conf_set` põe entre aspas o valor com espaço e deixa INTOCADA a linha de mesmo valor (aspas à parte) — o `conf_get`
   tira as aspas, e Enter no `moj edit → 8 → 1` regravava `TLMOD[calibrafactor]=".05 + 1"` cru (o juiz caía no 1,35) e
   mudava o tl-checksum (08/12/2026). Teste: `test/conf-quote.sh`. Teste com a entrada em DIRETÓRIO (`tests/input/<nome>/`)
-  o `_pairs` pula (o `--rawfile` num diretório matava o push) e o `push` avisa; `ls -1vd` p/ o exemplo. Teste:
-  `test/dir-tests.sh`.
+  o `_pairs` pula (o `--rawfile` num diretório matava o push) e o `push` avisa; `ls -1vd` p/ o exemplo. O `clone`
+  avisa os que não traz (`tests_dirs` do source) e o `upload --force` manda `drop_dir_tests:true` (sem ele o servidor
+  recusa com 409 `dir_tests_dropped` o pacote que não os traz). Teste: `test/dir-tests.sh`.
 - **Relógio do TL (05/11/2026; `cdmoj/docs/PACOTE.md` "Relógio do TL")**: `moj edit → 8 → 13` grava `TLCLOCK`
   (wall|cpu; `wall` tira a linha e o `WALLTL` junto) com `conf_set` — NO FIM do conf, porque a linha fica DENTRO do
   tl-checksum (o contrário do TLMETHOD: trocar recalibra); `→ 14` grava/limpa o `WALLTL` (1 a 60 s; só com `cpu`). O
