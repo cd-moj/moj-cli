@@ -177,6 +177,23 @@ token_save(){ local c="${1:-$CONTEST}"; mkdir -p "$CFG"; chmod 700 "$CFG" 2>/dev
 token_drop(){ local c="${1:-$CONTEST}"; rm -f "$CFG/token-$c" "$CFG/hdr-$c"
   [[ "$c" == treino ]] && rm -f "$CFG/token" "$CFG/hdr"; return 0; }
 need_login(){ [[ -f "$(token_file)" ]] || die "faça '$MOJ_TOOL login' primeiro."; }
+# session_logout [contest] — encerra a sessão NO SERVIDOR (POST /auth/logout, o que o "Sair" da web faz) e apaga a
+# local. A sessão do MOJ não expira por tempo: só apagar o token deixava a sessão valendo para quem tivesse o arquivo
+# (máquina de laboratório). Nunca morre: sem rede ou com o servidor fora, apaga a local mesmo assim (o de antes).
+# Diz o que fez no stdout (o aviso no stderr) e sai com 0: a sessão desta máquina sempre sai.
+# Fala com o MOJ_URL/HDR correntes (moj-comp: o endereço da prova, já escolhido pelo moj_use_contest).
+session_logout(){ local c="${1:-$CONTEST}" hf code
+  hf="$(auth_hdr_file "$c" 2>/dev/null || true)"
+  [[ -n "$hf" ]] || { token_drop "$c"; echo "não havia sessão aberta em '$c'."; return 0; }
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${HDR[@]}" -H "@$hf" -X POST \
+            -H 'Content-Type: application/json' --data-binary '{}' \
+            "$MOJ_URL/api/v1/auth/logout?contest=$(enc "$c")" 2>/dev/null)" || true
+  code="${code:-000}"
+  token_drop "$c"
+  if [[ "$code" =~ ^2 ]]; then echo "deslogado de '$c' (sessão encerrada no servidor)."; return 0; fi
+  printf '%s: ⚠ não consegui encerrar a sessão no servidor (HTTP %s): ela pode continuar valendo lá.\n' "$MOJ_TOOL" "$code" >&2
+  echo "deslogado de '$c' só nesta máquina."
+  return 0; }
 # auth_hdr_file [contest] -> header-file p/ `curl -H @arquivo`: o token NUNCA vai no argv
 # (o -H "…Bearer …" aparece no ps/cmdline p/ qualquer usuário — ruim em máquina de lab).
 # Migração preguiçosa: sessão antiga (só token-<c>) ganha o hdr na 1ª chamada.

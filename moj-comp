@@ -5,7 +5,7 @@
 # no horário em que você a criou.
 #
 #   moj-comp login <cid|url> [-u login]   Entra no contest com as credenciais da organização.
-#   moj-comp logout | whoami              Sai. Mostra quem você é.
+#   moj-comp logout | whoami              Sai e encerra a sessão no servidor. Mostra quem você é.
 #   moj-comp time                         Compara o seu relógio com o do servidor.
 #   moj-comp fetch                        Baixa todos os enunciados para ./<cid>-prova/. Rode no começo.
 #                                         Baixa todos os idiomas que a prova oferece (A.html, A.en.html…).
@@ -161,7 +161,7 @@ cmd_login(){ local cid="${1:-}" u=""
   _clock_warn
   _load_problems >/dev/null 2>&1 || true
   echo "próximo passo: '$MOJ_TOOL fetch' baixa os enunciados p/ ler mesmo sem rede."; }
-cmd_logout(){ need_contest; token_drop "$CONTEST"; echo "deslogado de '$CONTEST'."; }
+cmd_logout(){ need_contest; session_logout "$CONTEST"; }
 cmd_whoami(){ need_contest; need_login
   api GET "/auth/status$(qc)" | out '"contest: '"$CONTEST"'  login: \(.login//"?")  nome: \(.name//"?")"'; }
 cmd_time(){ need_contest

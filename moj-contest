@@ -8,7 +8,7 @@
 # contest. O token fica em ~/.config/moj/token-<cid>. Ele não substitui a sessão do treino.
 #
 #   moj-contest login <cid> [-u login]   Entra no contest.
-#   moj-contest logout [<cid>] | whoami  Sai. Mostra quem você é.
+#   moj-contest logout [<cid>] | whoami  Sai e encerra a sessão no servidor. Mostra quem você é.
 #   moj-contest create [spec.json|-] [--template <nome>] [--id X] [--name N] [--start E] [--end E]
 #                      [--mode icpc|obi|treino|heuristic] [--empty] [--modules a,b,c] [--users-copy-from <cid>]
 #       Cria o contest. Exige ao menos um problema. --empty cria a sala vazia; os problemas entram
@@ -174,7 +174,7 @@ cmd_login(){ local cid="${1:-}" u=""
   [[ -n "$tok" ]] || die "login falhou."
   printf '%s' "$tok" | token_save "$cid"
   echo "ok, logado em '$cid' como $u (token-$cid)."; }
-cmd_logout(){ local cid="${1:-$CONTEST}"; token_drop "$cid"; echo "deslogado de '$cid'."; }
+cmd_logout(){ local cid="${1:-$CONTEST}"; session_logout "$cid"; }
 cmd_whoami(){ need_contest; need_login
   api GET "/auth/status$(qc)" | out '"contest: '"$CONTEST"'  login: \(.login//"?")  nome: \(.name//"?")  admin: \(if .is_admin then "sim" else "não" end)"'; }
 

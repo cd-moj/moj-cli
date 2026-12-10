@@ -116,7 +116,7 @@ The menu shows the fields of the page. Type a number or a letter to edit a field
 
 | Command | What it does | Example |
 |---|---|---|
-| `moj login` · `logout` · `whoami` | Manages the session. `whoami` shows if you can create problems. | `moj whoami` |
+| `moj login` · `logout` · `whoami` | Manages the session. `logout` ends the session on the server. `whoami` shows if you can create problems. | `moj whoami` |
 | `moj edit [<id\|dir>]` | Opens the interactive editor. | `moj edit apc#vetor1` |
 | `moj ls [mine\|shared\|public]` · `moj repos` | Lists problems and orgs. | `moj ls mine` |
 | `moj info [<id>]` | Shows everything about the problem: owner, public, collections, validation, counts. | `moj info apc#vetor1` |
@@ -326,7 +326,7 @@ The target contest comes from `-c <cid>` or from `MOJ_CONTEST`.
 
 | Command | What it does | Example |
 |---|---|---|
-| `login <cid> [-u login]` · `logout [<cid>]` · `whoami` | Manages the per-contest session. | `moj-contest login prova1 -u ana.admin` |
+| `login <cid> [-u login]` · `logout [<cid>]` · `whoami` | Manages the per-contest session. `logout` ends the session on the server. | `moj-contest login prova1 -u ana.admin` |
 | `create [spec.json\|-] [--template <name>] [--id --name --start --end] [--mode icpc\|obi\|treino\|heuristic] [--empty] [--modules a,b]` | Creates the contest. It accepts a JSON spec, a saved template, or both. It requires at least one problem. `--mode` picks the scoreboard (default `icpc`; `obi` = score per test; `treino` = exercise list; `heuristic`). The mode does not change after creation: to switch, export the spec, edit `mode` and create again. `--empty` creates the empty room. `--modules` turns modules on at creation. | `moj-contest create --empty --id lab1 --name "Lab 1" --mode obi --end 1790000000` |
 | `list` · `show <cid>` | Lists your contests · shows the summary of one, with the enabled modules. | `moj-contest show lab1` |
 | `export <cid> [file] [--full]` | Writes the contest spec to a file. Without credentials. It carries the `modules{}` section with the data of each enabled module. Without secrets. | `moj-contest export lab1` |

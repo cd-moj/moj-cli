@@ -12,7 +12,7 @@
 #   Exceção: moj rm e moj mv sempre pedem o id.
 #
 # Sessão
-#   moj login | whoami | logout           Entra, mostra quem você é, sai.
+#   moj login | whoami | logout           Entra, mostra quem você é, sai (o logout encerra a sessão no servidor).
 # Listas e painel
 #   moj ls [mine|shared|public]           Lista problemas.
 #   moj repos                             Lista orgs.
@@ -410,7 +410,7 @@ conf_set_top(){ local d="$1" k="$2" v="$3" all="" out="" line nl
 cmd_login(){ local u p; read -rp "login MOJ: " u; read -rsp "senha: " p; echo
   local tok; tok="$(api POST "/auth/login?contest=$CONTEST" "$(jq -n --arg u "$u" --arg p "$p" '{username:$u,password:$p}')" | jq -r '.token // empty')"
   [[ -n "$tok" ]] || die "login falhou."; printf '%s' "$tok" | token_save; echo "ok, logado como $u."; }
-cmd_logout(){ token_drop; echo "deslogado."; }
+cmd_logout(){ session_logout; }
 cmd_whoami(){ need_login; api GET "/auth/status?contest=$CONTEST" | jq -r '"login: \(.login//"?")  nome: \(.name//"?")"'
   local c; c="$(http_code GET "/treino/contest-create/permission")"; [[ "$c" == 200 ]] && api GET "/treino/contest-create/permission" | jq -r '"pode criar problemas: \(if .can_create then "sim" else "não" end)\(if .reason then " (\(.reason))" else "" end)"'; }
 cmd_repos(){ need_login; api_get_cached 60 "/problems/repos" | jq -r '.repos[]? | "  \(.repo)\(if .mine then "" else "  (compartilhado)" end)  [\(.collaborators|join(","))]"'; }

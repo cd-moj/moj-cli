@@ -116,7 +116,7 @@ O menu mostra os campos da página. Digite um número ou uma letra para editar u
 
 | Comando | O que faz | Exemplo |
 |---|---|---|
-| `moj login` · `logout` · `whoami` | Gerencia a sessão. `whoami` mostra se você pode criar problemas. | `moj whoami` |
+| `moj login` · `logout` · `whoami` | Gerencia a sessão. O `logout` encerra a sessão no servidor. `whoami` mostra se você pode criar problemas. | `moj whoami` |
 | `moj edit [<id\|dir>]` | Abre o editor interativo. | `moj edit apc#vetor1` |
 | `moj ls [mine\|shared\|public]` · `moj repos` | Lista problemas e orgs. | `moj ls mine` |
 | `moj info [<id>]` | Mostra tudo do problema: dono, público, coleções, validação, contagens. | `moj info apc#vetor1` |
@@ -324,7 +324,7 @@ O contest alvo vem de `-c <cid>` ou de `MOJ_CONTEST`.
 
 | Comando | O que faz | Exemplo |
 |---|---|---|
-| `login <cid> [-u login]` · `logout [<cid>]` · `whoami` | Gerencia a sessão por contest. | `moj-contest login prova1 -u ana.admin` |
+| `login <cid> [-u login]` · `logout [<cid>]` · `whoami` | Gerencia a sessão por contest. O `logout` encerra a sessão no servidor. | `moj-contest login prova1 -u ana.admin` |
 | `create [spec.json\|-] [--template <nome>] [--id --name --start --end] [--mode icpc\|obi\|treino\|heuristic] [--empty] [--modules a,b]` | Cria o contest. Aceita um spec JSON, um template salvo, ou os dois. Exige ao menos um problema. `--mode` escolhe o placar (padrão `icpc`; `obi` = pontuação por teste; `treino` = lista de exercícios; `heuristic`). O modo não muda depois da criação: para trocar, exporte o spec, edite `mode` e crie de novo. `--empty` cria a sala vazia. `--modules` liga módulos na criação. | `moj-contest create --empty --id lab1 --name "Lab 1" --mode obi --end 1790000000` |
 | `list` · `show <cid>` | Lista os seus contests · mostra o resumo de um, com os módulos ligados. | `moj-contest show lab1` |
 | `export <cid> [arq] [--full]` | Grava o spec do contest em um arquivo. Sem credenciais. Traz a seção `modules{}` com os dados de cada módulo ligado. Sem segredos. | `moj-contest export lab1` |
