@@ -486,3 +486,7 @@ the same way.
 | **round** | a stage of the contest with its own window and problems: warm-up, official contest |
 | **token** | the session credential, stored in `~/.config/moj/` |
 | **spec** | the JSON that describes a contest for `create`, `export` and the templates |
+
+## License
+
+GNU General Public License, version 2 (GPL-2.0-only). The full text is in [LICENSE](LICENSE).

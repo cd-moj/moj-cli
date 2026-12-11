@@ -486,3 +486,7 @@ do mesmo jeito.
 | **rodada** | uma etapa do contest, com janela e problemas próprios: aquecimento, prova oficial |
 | **token** | a credencial da sessão, guardada em `~/.config/moj/` |
 | **spec** | o JSON que descreve um contest para o `create`, o `export` e os templates |
+
+## Licença
+
+GNU General Public License, versão 2 (GPL-2.0-only). O texto completo está em [LICENSE](LICENSE).
